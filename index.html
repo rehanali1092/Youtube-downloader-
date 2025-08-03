@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>YouTube Downloader</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>YouTube Downloader 🎬</h1>
+        <form id="downloadForm">
+            <input type="text" name="url" placeholder="Paste YouTube link..." required>
+            <select name="format" id="formatSelect" required></select>
+            <label><input type="checkbox" name="playlist"> Download as playlist</label><br>
+            <button type="submit">Download</button>
+        </form>
+        <div id="progressContainer" style="display:none;">
+            <p><strong>Video:</strong> <span id="videoTitle"></span></p>
+            <p>Status: <span id="status">Starting...</span></p>
+            <progress id="progressBar" value="0" max="100"></progress>
+        </div>
+    </div>
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            fetch("/get_formats", { method: "POST" })
+                .then(res => res.json())
+                .then(data => {
+                    const select = document.getElementById("formatSelect");
+                    data.formats.forEach(fmt => {
+                        let opt = document.createElement("option");
+                        opt.value = fmt.format_id;
+                        opt.textContent = fmt.label;
+                        select.appendChild(opt);
+                    });
+                });
+
+            document.getElementById("downloadForm").addEventListener("submit", function (e) {
+                e.preventDefault();
+                const formData = new FormData(this);
+                fetch("/download", { method: "POST", body: formData })
+                    .then(res => res.json())
+                    .then(data => trackProgress(data.download_id));
+            });
+
+            function trackProgress(id) {
+                document.getElementById("progressContainer").style.display = "block";
+                const statusEl = document.getElementById("status");
+                const bar = document.getElementById("progressBar");
+                const videoTitle = document.getElementById("videoTitle");
+
+                const interval = setInterval(() => {
+                    fetch("/progress/" + id)
+                        .then(res => res.json())
+                        .then(data => {
+                            statusEl.textContent = data.status;
+                            videoTitle.textContent = data.current_video || '';
+                            if (data.status === "downloading") {
+                                const p = (data.downloaded_bytes / data.total_bytes) * 100;
+                                bar.value = p;
+                            } else if (data.status === "finished" || data.status === "error") {
+                                clearInterval(interval);
+                            }
+                        });
+                }, 1000);
+            }
+        });
+    </script>
+</body>
+</html>
